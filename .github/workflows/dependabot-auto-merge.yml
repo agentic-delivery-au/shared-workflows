@@ -19,7 +19,7 @@ permissions:
 jobs:
   dependabot-auto-merge:
     runs-on: ubuntu-latest
-    # A maintainer push skips the job (no Dependabot secrets, read-only token), so it cannot disarm auto-merge.
+    # A push by anyone but Dependabot skips the job (no Dependabot secrets), so it cannot disarm auto-merge.
     if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
     outputs:
       decision: ${{ steps.decide.outputs.decision }}
