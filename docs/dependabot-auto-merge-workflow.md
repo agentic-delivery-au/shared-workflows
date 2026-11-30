@@ -114,5 +114,5 @@ repo should exclude those ecosystems, or accept that the bumps ship with the nex
 
 - Multi-ecosystem groups: [#12](https://github.com/agentic-delivery-au/shared-workflows/issues/12).
 - When anyone but Dependabot pushes to a Dependabot PR, the job is skipped, so an auto-merge armed
-  earlier stays armed and merges the new commit once checks pass. Turn auto-merge off on the PR
-  before you push.
+  earlier stays armed and merges the new commit once checks pass. Wait for any running
+  dependabot-auto-merge job on the PR to finish, turn auto-merge off, then push.
