@@ -158,12 +158,16 @@ def test_pip_patch_not_touching_workflows_is_merge(decide):
     assert decide([_dep("a", "1.0.0", "1.0.1")], "false") == "merge"
 
 
-def test_multi_ecosystem_group_with_composite_action_bump_is_review(decide):
+def test_multi_ecosystem_composite_action_bump_is_review_end_to_end(run_files, decide):
+    """The Actions bump edits only a composite action, so nothing under .github/workflows/."""
+    output = run_files(["package-lock.json", ".github/actions/setup/action.yml"])
+    flag = output.strip().removeprefix("touches_actions=")
+    assert flag == "true"
     deps = [
         _dep("left-pad", "1.0.0", "1.0.1", "infra-9ccbdf484a"),
         _dep("actions/setup-node", "v4.0.0", "v4.0.1", "infra-9ccbdf484a"),
     ]
-    assert decide(deps, "true") == "review"
+    assert decide(deps, flag) == "review"
 
 
 def test_multi_ecosystem_group_with_actions_bump_is_review(decide):

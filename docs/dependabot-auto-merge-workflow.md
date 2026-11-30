@@ -68,7 +68,10 @@ The workflow has no inputs.
 | Anything unreadable: SHAs, prereleases or build suffixes, a missing or unreadable version or ecosystem, downgrades or unchanged versions, bad JSON | review                                           |
 
 GitHub Actions updates go to review because the App holds no Workflows permission, and GitHub
-refuses an App merge of a PR that edits `.github/workflows/`.
+refuses an App merge of a PR that edits `.github/workflows/`. Bumps to composite actions
+(`action.yml` or `action.yaml`) go to review too, so a person merges every Actions update. The
+workflow checks the PR's changed files as well as the reported ecosystem, because the ecosystem is
+not reliable for multi-ecosystem groups.
 
 ## What it does
 
