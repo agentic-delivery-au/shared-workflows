@@ -53,10 +53,12 @@ def decide(tmp_path):
     script.write_text(_step("Decide")["run"])
     output = tmp_path / "output.txt"
 
-    def run(payload: object) -> str:
+    def run(payload: object, touches_workflows: object = "false") -> str:
         text = payload if isinstance(payload, str) else json.dumps(payload)
         output.write_text("")
         env = {"UPDATED_DEPENDENCIES": text, "GITHUB_OUTPUT": str(output)}
+        if touches_workflows is not _MISSING:
+            env["TOUCHES_WORKFLOWS"] = touches_workflows
         # The script is the workflow's own, read from the repo.
         result = subprocess.run(  # noqa: S603  # the workflow's own script
             [sys.executable, str(script)], env=env, capture_output=True, text=True, check=False
@@ -143,6 +145,27 @@ def test_grouped_pip_patch_and_github_actions_patch_is_review(decide):
     assert decide(deps) == "review"
 
 
+def test_pip_patch_touching_workflows_is_review(decide):
+    assert decide([_dep("a", "1.0.0", "1.0.1")], "true") == "review"
+
+
+@pytest.mark.parametrize("value", [_MISSING, "", "TRUE", "False", "0", "yes", " false"])
+def test_anything_but_exact_false_is_review(decide, value):
+    assert decide([_dep("a", "1.0.0", "1.0.1")], value) == "review"
+
+
+def test_pip_patch_not_touching_workflows_is_merge(decide):
+    assert decide([_dep("a", "1.0.0", "1.0.1")], "false") == "merge"
+
+
+def test_multi_ecosystem_group_with_actions_bump_is_review(decide):
+    deps = [
+        _dep("left-pad", "1.0.0", "1.0.1", "infra-9ccbdf484a"),
+        _dep("actions/checkout", "v4.2.1", "v4.2.2", "infra-9ccbdf484a"),
+    ]
+    assert decide(deps, "true") == "review"
+
+
 def test_grouped_patch_and_minor_is_merge(decide):
     assert decide([_dep("a", "1.0.0", "1.0.1"), _dep("b", "2.0.0", "2.1.0")]) == "merge"
 
@@ -205,6 +228,7 @@ def test_logs_one_line_per_dependency(tmp_path):
         "UPDATED_DEPENDENCIES": json.dumps(
             [_dep("a", "1.0.0", "1.0.1"), _dep("b", "2.0.0", "3.0.0")]
         ),
+        "TOUCHES_WORKFLOWS": "false",
         "GITHUB_OUTPUT": str(tmp_path / "output.txt"),
     }
     result = subprocess.run(  # noqa: S603  # the workflow's own script
@@ -245,6 +269,83 @@ def test_github_token_is_read_only_and_job_exposes_the_decision():
     assert workflow["permissions"] == {"contents": "read", "pull-requests": "read"}
     job = workflow["jobs"]["dependabot-auto-merge"]
     assert job["outputs"] == {"decision": "${{ steps.decide.outputs.decision }}"}
+
+
+FILES_NAME = "List workflow files"
+
+
+def test_files_step_precedes_decide_and_uses_the_run_token():
+    step = _step(FILES_NAME)
+    assert step["id"] == "files"
+    assert _steps().index(step) < _steps().index(_by_id("decide"))
+    assert step["env"] == {
+        "GH_TOKEN": "${{ github.token }}",
+        "GH_REPO": "${{ github.repository }}",
+        "PR_NUMBER": "${{ github.event.pull_request.number }}",
+    }
+    assert "${{" not in step["run"]
+    assert "set -euo pipefail" in step["run"]
+
+
+def test_decide_reads_touches_workflows_from_the_files_step():
+    env = _step("Decide")["env"]
+    assert env["TOUCHES_WORKFLOWS"] == "${{ steps.files.outputs.touches_workflows }}"
+
+
+@pytest.fixture
+def run_files(tmp_path):
+    stub = tmp_path / "gh"
+    stub.write_text(
+        "#!/bin/sh\n"
+        '[ "$STUB_API_FAIL" = 1 ] && exit 1\n'
+        'case "$*" in\n'
+        '  "api repos/o/r/pulls/7/files --paginate --jq .[].filename")\n'
+        '    printf "%s" "$STUB_FILES" ;;\n'
+        "  *) exit 2 ;;\n"
+        "esac\n"
+    )
+    stub.chmod(0o755)
+    output = tmp_path / "output.txt"
+
+    def run(files: list[str], *, fails: bool = False) -> str:
+        env = {
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "GH_TOKEN": "t",
+            "GH_REPO": "o/r",
+            "PR_NUMBER": "7",
+            "GITHUB_OUTPUT": str(output),
+            "STUB_FILES": "".join(f + "\n" for f in files),
+            "STUB_API_FAIL": "1" if fails else "0",
+        }
+        result = subprocess.run(  # noqa: S603  # the workflow's own script
+            ["/bin/bash", "-c", _step(FILES_NAME)["run"]],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (result.returncode == 0) == (not fails), result.stderr
+        return output.read_text() if output.exists() else ""
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        (["pyproject.toml", ".github/workflows/ci.yml"], "true"),
+        ([".github/workflows/sub/x.yaml"], "true"),
+        (["pyproject.toml", "uv.lock"], "false"),
+        ([".github/dependabot.yml"], "false"),
+        (["docs/.github/workflows/x.yml"], "false"),
+    ],
+)
+def test_files_step_reports_workflow_changes(run_files, files, expected):
+    assert run_files(files) == f"touches_workflows={expected}\n"
+
+
+def test_files_step_fails_without_writing_when_the_api_call_fails(run_files):
+    assert run_files([".github/workflows/ci.yml"], fails=True) == ""
 
 
 def _by_id(step_id: str) -> dict:

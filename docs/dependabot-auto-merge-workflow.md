@@ -63,6 +63,7 @@ The workflow has no inputs.
 | A grouped PR                                                                                                                                       | the biggest bump; any review makes the PR review |
 | A security update                                                                                                                                  | the same rules                                   |
 | Any GitHub Actions dependency                                                                                                                      | review                                           |
+| Any PR that changes a file under `.github/workflows/`, because the App can't merge it                                                              | review                                           |
 | Anything unreadable: SHAs, prereleases or build suffixes, a missing or unreadable version or ecosystem, downgrades or unchanged versions, bad JSON | review                                           |
 
 GitHub Actions updates go to review because the App holds no Workflows permission, and GitHub
@@ -112,7 +113,6 @@ repo should exclude those ecosystems, or accept that the bumps ship with the nex
 
 ## Known limits
 
-- Multi-ecosystem groups: [#12](https://github.com/agentic-delivery-au/shared-workflows/issues/12).
 - When anyone but Dependabot pushes to a Dependabot PR, the job is skipped, so an auto-merge armed
   earlier stays armed and merges the new commit once checks pass. Wait for any running
   dependabot-auto-merge job on the PR to finish, turn auto-merge off, then push.

@@ -26,11 +26,26 @@ jobs:
     steps:
       - id: metadata
         uses: dependabot/fetch-metadata@v3
+      - name: List workflow files
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          files=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')
+          if grep -q '^\.github/workflows/' <<<"$files"; then
+            echo "touches_workflows=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "touches_workflows=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Decide
         id: decide
         shell: python
         env:
           UPDATED_DEPENDENCIES: ${{ steps.metadata.outputs.updated-dependencies-json }}
+          TOUCHES_WORKFLOWS: ${{ steps.files.outputs.touches_workflows }}
         run: |
           import json
           import os
@@ -69,7 +84,10 @@ jobs:
               return "merge", "patch or minor"
 
 
-          def decide(raw: str | None) -> str:
+          def decide(raw: str | None, touches_workflows: str | None) -> str:
+              if touches_workflows != "false":
+                  print("review: touches .github/workflows/ (or could not be checked)")
+                  return "review"
               try:
                   dependencies = json.loads(raw or "")
               except ValueError:
@@ -89,7 +107,10 @@ jobs:
 
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"decision={decide(os.environ.get('UPDATED_DEPENDENCIES'))}\n")
+              decision = decide(
+                  os.environ.get("UPDATED_DEPENDENCIES"), os.environ.get("TOUCHES_WORKFLOWS")
+              )
+              output.write(f"decision={decision}\n")
       - id: app-token
         uses: actions/create-github-app-token@v3
         with:
