@@ -35,9 +35,10 @@ jobs:
 
 Pin the exact release tag. The README explains how Dependabot moves the pin.
 
-`pull-requests: read` is required. fetch-metadata lists the PR's commits, and a called workflow
-cannot hold more than its caller grants, so leaving it out fails the run when the caller sets a
-`permissions:` block or the repo's default token is restricted. Include it either way.
+`pull-requests: read` is required. fetch-metadata lists the PR's commits, the step that lists the
+PR's changed files reads them, and a called workflow cannot hold more than its caller grants, so
+leaving it out fails the run when the caller sets a `permissions:` block or the repo's default token
+is restricted. Include it either way.
 
 `AUTO_MERGE_APP_CLIENT_ID` and `AUTO_MERGE_APP_PRIVATE_KEY` must be org-level **Dependabot**
 secrets, not Actions secrets, because a Dependabot-triggered run sees only Dependabot secrets.
@@ -63,7 +64,7 @@ The workflow has no inputs.
 | A grouped PR                                                                                                                                       | the biggest bump; any review makes the PR review |
 | A security update                                                                                                                                  | the same rules                                   |
 | Any GitHub Actions dependency                                                                                                                      | review                                           |
-| Any PR that changes a file under `.github/workflows/`, because the App can't merge it                                                              | review                                           |
+| Any PR that changes a file under `.github/workflows/` or an `action.yml` or `action.yaml` file, because the App can't merge it                     | review                                           |
 | Anything unreadable: SHAs, prereleases or build suffixes, a missing or unreadable version or ecosystem, downgrades or unchanged versions, bad JSON | review                                           |
 
 GitHub Actions updates go to review because the App holds no Workflows permission, and GitHub
@@ -116,3 +117,6 @@ repo should exclude those ecosystems, or accept that the bumps ship with the nex
 - When anyone but Dependabot pushes to a Dependabot PR, the job is skipped, so an auto-merge armed
   earlier stays armed and merges the new commit once checks pass. Wait for any running
   dependabot-auto-merge job on the PR to finish, turn auto-merge off, then push.
+- A failed run (for example a transient API error in the file-listing step or in fetch-metadata)
+  stops the job before it can disarm, so an auto-merge armed by an earlier run stays armed. Re-run
+  the failed job.

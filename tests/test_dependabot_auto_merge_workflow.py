@@ -53,12 +53,12 @@ def decide(tmp_path):
     script.write_text(_step("Decide")["run"])
     output = tmp_path / "output.txt"
 
-    def run(payload: object, touches_workflows: object = "false") -> str:
+    def run(payload: object, touches_actions: object = "false") -> str:
         text = payload if isinstance(payload, str) else json.dumps(payload)
         output.write_text("")
         env = {"UPDATED_DEPENDENCIES": text, "GITHUB_OUTPUT": str(output)}
-        if touches_workflows is not _MISSING:
-            env["TOUCHES_WORKFLOWS"] = touches_workflows
+        if touches_actions is not _MISSING:
+            env["TOUCHES_ACTIONS"] = touches_actions
         # The script is the workflow's own, read from the repo.
         result = subprocess.run(  # noqa: S603  # the workflow's own script
             [sys.executable, str(script)], env=env, capture_output=True, text=True, check=False
@@ -158,6 +158,14 @@ def test_pip_patch_not_touching_workflows_is_merge(decide):
     assert decide([_dep("a", "1.0.0", "1.0.1")], "false") == "merge"
 
 
+def test_multi_ecosystem_group_with_composite_action_bump_is_review(decide):
+    deps = [
+        _dep("left-pad", "1.0.0", "1.0.1", "infra-9ccbdf484a"),
+        _dep("actions/setup-node", "v4.0.0", "v4.0.1", "infra-9ccbdf484a"),
+    ]
+    assert decide(deps, "true") == "review"
+
+
 def test_multi_ecosystem_group_with_actions_bump_is_review(decide):
     deps = [
         _dep("left-pad", "1.0.0", "1.0.1", "infra-9ccbdf484a"),
@@ -228,7 +236,7 @@ def test_logs_one_line_per_dependency(tmp_path):
         "UPDATED_DEPENDENCIES": json.dumps(
             [_dep("a", "1.0.0", "1.0.1"), _dep("b", "2.0.0", "3.0.0")]
         ),
-        "TOUCHES_WORKFLOWS": "false",
+        "TOUCHES_ACTIONS": "false",
         "GITHUB_OUTPUT": str(tmp_path / "output.txt"),
     }
     result = subprocess.run(  # noqa: S603  # the workflow's own script
@@ -271,7 +279,7 @@ def test_github_token_is_read_only_and_job_exposes_the_decision():
     assert job["outputs"] == {"decision": "${{ steps.decide.outputs.decision }}"}
 
 
-FILES_NAME = "List workflow files"
+FILES_NAME = "List action files"
 
 
 def test_files_step_precedes_decide_and_uses_the_run_token():
@@ -287,9 +295,9 @@ def test_files_step_precedes_decide_and_uses_the_run_token():
     assert "set -euo pipefail" in step["run"]
 
 
-def test_decide_reads_touches_workflows_from_the_files_step():
+def test_decide_reads_touches_actions_from_the_files_step():
     env = _step("Decide")["env"]
-    assert env["TOUCHES_WORKFLOWS"] == "${{ steps.files.outputs.touches_workflows }}"
+    assert env["TOUCHES_ACTIONS"] == "${{ steps.files.outputs.touches_actions }}"
 
 
 @pytest.fixture
@@ -299,7 +307,7 @@ def run_files(tmp_path):
         "#!/bin/sh\n"
         '[ "$STUB_API_FAIL" = 1 ] && exit 1\n'
         'case "$*" in\n'
-        '  "api repos/o/r/pulls/7/files --paginate --jq .[].filename")\n'
+        '  "api repos/o/r/pulls/7/files?per_page=100 --paginate --jq .[].filename")\n'
         '    printf "%s" "$STUB_FILES" ;;\n'
         "  *) exit 2 ;;\n"
         "esac\n"
@@ -338,10 +346,15 @@ def run_files(tmp_path):
         (["pyproject.toml", "uv.lock"], "false"),
         ([".github/dependabot.yml"], "false"),
         (["docs/.github/workflows/x.yml"], "false"),
+        ([".github/actions/setup/action.yml"], "true"),
+        (["action.yaml"], "true"),
+        (["docs/action.yml.md"], "false"),
+        ([f"src/f{n}.py" for n in range(2999)], "false"),
+        ([f"src/f{n}.py" for n in range(3000)], "true"),
     ],
 )
 def test_files_step_reports_workflow_changes(run_files, files, expected):
-    assert run_files(files) == f"touches_workflows={expected}\n"
+    assert run_files(files) == f"touches_actions={expected}\n"
 
 
 def test_files_step_fails_without_writing_when_the_api_call_fails(run_files):
