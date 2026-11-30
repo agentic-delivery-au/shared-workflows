@@ -64,14 +64,14 @@ The workflow has no inputs.
 | A grouped PR                                                                                                                                       | the biggest bump; any review makes the PR review |
 | A security update                                                                                                                                  | the same rules                                   |
 | Any GitHub Actions dependency                                                                                                                      | review                                           |
-| Any PR that changes a file under `.github/workflows/` or an `action.yml` or `action.yaml` file, because the App can't merge it                     | review                                           |
+| Any PR that changes a file under `.github/workflows/` (the App can't merge it) or an `action.yml` or `action.yaml` file                            | review                                           |
 | Anything unreadable: SHAs, prereleases or build suffixes, a missing or unreadable version or ecosystem, downgrades or unchanged versions, bad JSON | review                                           |
 
 GitHub Actions updates go to review because the App holds no Workflows permission, and GitHub
 refuses an App merge of a PR that edits `.github/workflows/`. Bumps to composite actions
-(`action.yml` or `action.yaml`) go to review too, so a person merges every Actions update. The
-workflow checks the PR's changed files as well as the reported ecosystem, because the ecosystem is
-not reliable for multi-ecosystem groups.
+(`action.yml` or `action.yaml`) go to review too, by choice: the App could merge them. The workflow
+checks the PR's changed files as well as the reported ecosystem, because the ecosystem is not
+reliable for multi-ecosystem groups.
 
 ## What it does
 
@@ -123,3 +123,7 @@ repo should exclude those ecosystems, or accept that the bumps ship with the nex
 - A failed run (for example a transient API error in the file-listing step or in fetch-metadata)
   stops the job before it can disarm, so an auto-merge armed by an earlier run stays armed. Re-run
   the failed job.
+- In a multi-ecosystem group, an Actions update to a YAML file outside `.github/workflows/` that is
+  not named `action.yml` or `action.yaml` is not recognised, because the group's reported ecosystem
+  isn't `github-actions`. It can merge. Keep `github-actions` out of multi-ecosystem groups if that
+  matters.
