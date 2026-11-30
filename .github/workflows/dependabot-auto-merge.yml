@@ -19,6 +19,7 @@ permissions:
 jobs:
   dependabot-auto-merge:
     runs-on: ubuntu-latest
+    # A maintainer push skips the job (no Dependabot secrets, read-only token), so it cannot disarm auto-merge.
     if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
     outputs:
       decision: ${{ steps.decide.outputs.decision }}
@@ -122,6 +123,7 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
           held=$(gh pr view "$PR_URL" --json labels --jq '[.labels[].name] | index("needs-review") != null')
@@ -129,5 +131,5 @@ jobs:
             echo "::notice::PR is labelled needs-review; not approving or arming auto-merge."
             exit 0
           fi
-          gh pr review --approve "$PR_URL"
+          gh api "repos/$GH_REPO/pulls/$PR_NUMBER/reviews" -f event=APPROVE -f commit_id="$HEAD_SHA" --silent
           gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
