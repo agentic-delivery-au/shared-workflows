@@ -31,7 +31,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # setup-uv publishes no bare major tag after v7, so pin a full version: @v10 404s.
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.0
       - name: Run adr-check
         env:
           ADR_CHECK_VERSION: ${{ inputs.adr-check-version }}

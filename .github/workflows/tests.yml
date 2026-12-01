@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # setup-uv stopped publishing floating major tags after v7, so v10 404s.
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
       # --frozen would install from a lockfile that no longer matches pyproject.
