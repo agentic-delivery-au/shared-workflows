@@ -293,7 +293,14 @@ def test_path_steps_take_values_from_env(name):
         "GH_TOKEN": "${{ steps.app-token.outputs.token }}",
         "PR_URL": "${{ github.event.pull_request.html_url }}",
         "GH_REPO": "${{ github.repository }}",
-        **({"HEAD_SHA": "${{ github.event.pull_request.head.sha }}"} if name == MERGE_NAME else {}),
+        **(
+            {
+                "HEAD_SHA": "${{ github.event.pull_request.head.sha }}",
+                "PR_NUMBER": "${{ github.event.pull_request.number }}",
+            }
+            if name == MERGE_NAME
+            else {}
+        ),
     }
     assert "set -euo pipefail" in step["run"]
 
@@ -337,6 +344,7 @@ def run_path(tmp_path):
             "GH_TOKEN": "t",
             "GH_REPO": "o/r",
             "HEAD_SHA": "abc123",
+            "PR_NUMBER": "1",
             "STUB_ARMED": "true" if armed else "false",
             "STUB_LABELED": "true" if labeled else "false",
             "STUB_PROBES": probes,
@@ -360,12 +368,16 @@ def run_path(tmp_path):
 PR = "https://github.com/o/r/pull/1"
 
 
+def _approves(call: str) -> bool:
+    return call.startswith("pr review") or "event=APPROVE" in call
+
+
 @pytest.mark.parametrize("armed", [True, False])
 @pytest.mark.parametrize("label_exists", [True, False])
 def test_review_path_never_approves_or_arms(run_path, armed, label_exists):
     calls = run_path(REVIEW_NAME, armed=armed, probes="0" if label_exists else "1")
     assert f"pr edit {PR} --add-label needs-review" in calls
-    assert not any(c.startswith("pr review") or c.startswith("pr merge --auto") for c in calls)
+    assert not any(_approves(c) or c.startswith("pr merge --auto") for c in calls)
 
 
 def test_review_path_disarms_an_armed_auto_merge(run_path):
@@ -408,16 +420,16 @@ def test_review_path_fails_loud_when_the_armed_check_fails(run_path):
 def test_merge_path_approves_then_arms_auto_merge_pinned_to_head(run_path):
     assert run_path(MERGE_NAME) == [
         f'pr view {PR} --json labels --jq [.labels[].name] | index("needs-review") != null',
-        f"pr review --approve {PR}",
+        "api repos/o/r/pulls/1/reviews -f event=APPROVE -f commit_id=abc123 --silent",
         f"pr merge --auto --squash --match-head-commit abc123 {PR}",
     ]
 
 
 def test_merge_path_skips_a_pr_labelled_needs_review(run_path):
     calls = run_path(MERGE_NAME, labeled=True)
-    assert not any(c.startswith(("pr review", "pr merge")) for c in calls)
+    assert not any(_approves(c) or c.startswith("pr merge") for c in calls)
 
 
 def test_merge_path_fails_loud_when_the_label_check_fails(run_path):
     calls = run_path(MERGE_NAME, view_fails=True, ok=False)
-    assert not any(c.startswith(("pr review", "pr merge")) for c in calls)
+    assert not any(_approves(c) or c.startswith("pr merge") for c in calls)
