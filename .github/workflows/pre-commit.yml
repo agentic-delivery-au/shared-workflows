@@ -51,7 +51,7 @@ jobs:
       - run: npm ci
         if: inputs.node
       # setup-uv publishes no bare major tag after v7, so pin a full version: @v10 404s.
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.0
         if: inputs.uv || inputs.uv-all-packages || inputs.uv-tool
         with:
           enable-cache: true
