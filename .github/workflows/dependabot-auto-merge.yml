@@ -26,11 +26,28 @@ jobs:
     steps:
       - id: metadata
         uses: dependabot/fetch-metadata@v3
+      - name: List action files
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          files=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100" --paginate --jq '.[].filename')
+          # The API stops at 3000 files, so a listing that long may be cut off.
+          if [ "$(wc -l <<<"$files")" -ge 3000 ] ||
+            grep -Eq '^\.github/workflows/|(^|/)action\.ya?ml$' <<<"$files"; then
+            echo "touches_actions=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "touches_actions=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Decide
         id: decide
         shell: python
         env:
           UPDATED_DEPENDENCIES: ${{ steps.metadata.outputs.updated-dependencies-json }}
+          TOUCHES_ACTIONS: ${{ steps.files.outputs.touches_actions }}
         run: |
           import json
           import os
@@ -69,7 +86,10 @@ jobs:
               return "merge", "patch or minor"
 
 
-          def decide(raw: str | None) -> str:
+          def decide(raw: str | None, touches_actions: str | None) -> str:
+              if touches_actions != "false":
+                  print("review: touches workflows or action files (or could not be checked)")
+                  return "review"
               try:
                   dependencies = json.loads(raw or "")
               except ValueError:
@@ -89,7 +109,10 @@ jobs:
 
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"decision={decide(os.environ.get('UPDATED_DEPENDENCIES'))}\n")
+              decision = decide(
+                  os.environ.get("UPDATED_DEPENDENCIES"), os.environ.get("TOUCHES_ACTIONS")
+              )
+              output.write(f"decision={decision}\n")
       - id: app-token
         uses: actions/create-github-app-token@v3
         with:
